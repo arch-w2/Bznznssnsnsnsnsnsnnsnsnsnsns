@@ -1,0 +1,1236 @@
+-- UI | Base visual | ESP TEXTO INTEGRADO
+-- LocalScript / Delta Executor
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local old = PlayerGui:FindFirstChild("CustomPremiumUI")
+if old then old:Destroy() end
+
+local oldEsp = PlayerGui:FindFirstChild("CustomEspOverlay")
+if oldEsp then oldEsp:Destroy() end
+
+local COLORS = {
+    background = Color3.fromRGB(13, 15, 19),
+    header = Color3.fromRGB(19, 21, 27),
+    sidebar = Color3.fromRGB(16, 18, 23),
+    panel = Color3.fromRGB(23, 25, 31),
+    card = Color3.fromRGB(25, 27, 34),
+    border = Color3.fromRGB(48, 52, 62),
+    text = Color3.fromRGB(241, 243, 248),
+    muted = Color3.fromRGB(150, 157, 171),
+    blue = Color3.fromRGB(55, 115, 245),
+    green = Color3.fromRGB(25, 205, 105),
+}
+
+local function create(className, properties, parent)
+    local object = Instance.new(className)
+    for key, value in pairs(properties) do
+        object[key] = value
+    end
+    object.Parent = parent
+    return object
+end
+
+local function corner(parent, radius)
+    return create("UICorner", { CornerRadius = UDim.new(0, radius or 8) }, parent)
+end
+
+local function stroke(parent, color, thickness)
+    return create("UIStroke", {
+        Color = color or COLORS.border,
+        Thickness = thickness or 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, parent)
+end
+
+local function tween(object, properties, duration)
+    local animation = TweenService:Create(
+        object,
+        TweenInfo.new(duration or 0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+        properties
+    )
+    animation:Play()
+    return animation
+end
+
+-- ==========================================
+-- CONFIGURACIÓN Y LÓGICA DE ESP TEXTO
+-- ==========================================
+local ColoresRareza = {
+    Comun = Color3.fromRGB(185, 185, 185),      -- Gris
+    PocoComun = Color3.fromRGB(46, 204, 113),   -- Verde
+    Raro = Color3.fromRGB(52, 152, 219),        -- Azul
+    Epico = Color3.fromRGB(175, 105, 215),      -- Morado
+    Legendario = Color3.fromRGB(255, 205, 25),  -- Dorado
+    Diamante = Color3.fromRGB(0, 235, 255),     -- Cian Diamante
+    Especial = Color3.fromRGB(170, 235, 255),   -- Blanco/Celeste Nieve
+    Default = Color3.fromRGB(220, 220, 220)     -- Sin objeto
+}
+
+local ObjetosExactos = {
+    -- Ferretería
+    {clave = "diablito de diamante", rareza = "Diamante"},
+    {clave = "diablito de oro", rareza = "Legendario"},
+    {clave = "diablito normal", rareza = "Comun"},
+
+    {clave = "delantal de diamante", rareza = "Diamante"},
+    {clave = "delantal de oro", rareza = "Legendario"},
+    {clave = "delantal de normal", rareza = "Comun"},
+    {clave = "delantal normal", rareza = "Comun"},
+
+    -- Especial / Evento
+    {clave = "bola de nieve", rareza = "Especial"},
+
+    -- Armas de cajas
+    {clave = "rpg", rareza = "Legendario"},
+    {clave = "barrett", rareza = "Legendario"},
+    {clave = "ak-47", rareza = "Legendario"},
+    {clave = "ak47", rareza = "Legendario"},
+    {clave = "m16", rareza = "Legendario"},
+    {clave = "stop", rareza = "Legendario"},
+    {clave = "granada", rareza = "Legendario"},
+
+    {clave = "desert", rareza = "Epico"},
+    {clave = "pump", rareza = "Epico"},
+    {clave = "caza", rareza = "Epico"},
+    {clave = "molotov", rareza = "Epico"},
+    {clave = "silla", rareza = "Epico"},
+    {clave = "machete", rareza = "Epico"},
+
+    {clave = "ar-15", rareza = "Raro"},
+    {clave = "ar15", rareza = "Raro"},
+    {clave = "mac", rareza = "Raro"},
+    {clave = "recortada", rareza = "Raro"},
+    {clave = "bate", rareza = "Raro"},
+    {clave = "palanca", rareza = "Raro"},
+    {clave = "cuchilla", rareza = "Raro"},
+    {clave = "lacrim", rareza = "Raro"},
+
+    {clave = "glock", rareza = "PocoComun"},
+    {clave = "colt", rareza = "PocoComun"},
+    {clave = "cuchillo", rareza = "PocoComun"},
+    {clave = "llave", rareza = "PocoComun"},
+    {clave = "tubo", rareza = "PocoComun"},
+    {clave = "humo", rareza = "PocoComun"},
+
+    {clave = "escoba", rareza = "Comun"},
+    {clave = "tabla", rareza = "Comun"},
+    {clave = "taco", rareza = "Comun"},
+    {clave = "botella", rareza = "Comun"},
+    {clave = "ladrillo", rareza = "Comun"}
+}
+
+local PrioridadRareza = {
+    Default = 0,
+    Comun = 1,
+    PocoComun = 2,
+    Raro = 3,
+    Especial = 4,
+    Epico = 5,
+    Legendario = 6,
+    Diamante = 7
+}
+
+local PartesIgnoradas = {
+    ["Head"] = true, ["Torso"] = true, ["HumanoidRootPart"] = true,
+    ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true,
+    ["UpperTorso"] = true, ["LowerTorso"] = true,
+    ["LeftUpperArm"] = true, ["LeftLowerArm"] = true, ["LeftHand"] = true,
+    ["RightUpperArm"] = true, ["RightLowerArm"] = true, ["RightHand"] = true,
+    ["LeftUpperLeg"] = true, ["LeftLowerLeg"] = true, ["LeftFoot"] = true,
+    ["RightUpperLeg"] = true, ["RightLowerLeg"] = true, ["RightFoot"] = true,
+    ["Humanoid"] = true, ["Animate"] = true, ["Health"] = true, ["Sound"] = true,
+    ["Body Colors"] = true, ["Shirt"] = true, ["Pants"] = true, ["Shirt Graphic"] = true
+}
+
+local function normalizarTexto(texto)
+    local str = string.lower(tostring(texto))
+    str = str:gsub("á", "a"):gsub("é", "e"):gsub("í", "i"):gsub("ó", "o"):gsub("ú", "u")
+    return str
+end
+
+local function clasificarObjeto(nombre)
+    local limpio = normalizarTexto(nombre)
+    for _, dato in ipairs(ObjetosExactos) do
+        if string.find(limpio, dato.clave, 1, true) then
+            return dato.rareza, ColoresRareza[dato.rareza]
+        end
+    end
+    return nil, nil
+end
+
+local function obtenerEspTexto(player, character, incluirMochila)
+    local mejorNombre = nil
+    local mejorPrioridad = -1
+    local mejorColor = ColoresRareza.Default
+
+    local function evaluar(nombreObjeto, esEquipado)
+        local rareza, color = clasificarObjeto(nombreObjeto)
+        if rareza then
+            local prio = (PrioridadRareza[rareza] or 0) + (esEquipado and 20 or 0)
+            if prio > mejorPrioridad then
+                mejorPrioridad = prio
+                mejorNombre = nombreObjeto
+                mejorColor = color
+            end
+        end
+    end
+
+    for _, child in ipairs(character:GetChildren()) do
+        if not PartesIgnoradas[child.Name] then
+            if child:IsA("Tool") or child:IsA("Model") or child:IsA("Accessory") or child:IsA("BasePart") then
+                evaluar(child.Name, true)
+                if not mejorNombre and child:IsA("Tool") then
+                    mejorNombre = child.Name
+                    mejorColor = ColoresRareza.Default
+                    mejorPrioridad = 20
+                end
+            end
+        end
+    end
+
+    for _, val in pairs(character:GetAttributes()) do
+        if typeof(val) == "string" and val ~= "" then evaluar(val, true) end
+    end
+    for _, val in pairs(player:GetAttributes()) do
+        if typeof(val) == "string" and val ~= "" then evaluar(val, true) end
+    end
+
+    if incluirMochila then
+        for _, desc in ipairs(player:GetDescendants()) do
+            if desc:IsA("Tool") or desc:IsA("Folder") or desc:IsA("BoolValue") or desc:IsA("IntValue") then
+                evaluar(desc.Name, false)
+            elseif desc:IsA("StringValue") then
+                evaluar(desc.Name, false)
+                if desc.Value ~= "" then
+                    evaluar(desc.Value, true)
+                end
+            end
+        end
+    end
+
+    if mejorNombre then
+        return mejorNombre, mejorColor
+    end
+
+    return "Sin arma", ColoresRareza.Default
+end
+
+-- ==========================================
+-- INTERFAZ DE USUARIO
+-- ==========================================
+local Screen = create("ScreenGui", {
+    Name = "CustomPremiumUI",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, PlayerGui)
+
+local OpenButton = create("TextButton", {
+    Name = "OpenUI",
+    AnchorPoint = Vector2.new(0, 0.5),
+    Position = UDim2.new(0, 14, 0.5, 0),
+    Size = UDim2.fromOffset(54, 54),
+    BackgroundColor3 = COLORS.blue,
+    BorderSizePixel = 0,
+    Text = "UI",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 16,
+    AutoButtonColor = false,
+    Visible = true,
+    ZIndex = 20,
+}, Screen)
+corner(OpenButton, 12)
+stroke(OpenButton, Color3.fromRGB(120, 160, 255), 1)
+
+local Main = create("Frame", {
+    Name = "Main",
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(760, 430),
+    BackgroundColor3 = COLORS.background,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+}, Screen)
+Main.Visible = false
+corner(Main, 12)
+stroke(Main, Color3.fromRGB(61, 66, 78), 1)
+
+OpenButton.Activated:Connect(function()
+    Main.Visible = true
+    OpenButton.Visible = false
+end)
+
+local UIScale = create("UIScale", { Scale = 1 }, Main)
+
+local function updateScale()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local viewport = camera.ViewportSize
+    local safe = GuiService:GetGuiInset()
+    local availableX = math.max(240, viewport.X - 24)
+    local availableY = math.max(200, viewport.Y - safe.Y - 24)
+    local baseWidth = math.max(1, Main.Size.X.Offset)
+    local baseHeight = math.max(1, Main.Size.Y.Offset)
+    UIScale.Scale = math.min(1, availableX / baseWidth, availableY / baseHeight)
+end
+updateScale()
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+end
+
+-- Barra superior
+local Header = create("Frame", {
+    Name = "Header",
+    Size = UDim2.new(1, 0, 0, 64),
+    BackgroundColor3 = COLORS.header,
+    BorderSizePixel = 0,
+}, Main)
+
+local BrandMark = create("Frame", {
+    Position = UDim2.fromOffset(17, 15),
+    Size = UDim2.fromOffset(32, 32),
+    BackgroundColor3 = COLORS.blue,
+    BorderSizePixel = 0,
+    Rotation = 12,
+}, Header)
+corner(BrandMark, 7)
+create("TextLabel", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Text = "U",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 19,
+}, BrandMark)
+
+local Title = create("TextLabel", {
+    Position = UDim2.fromOffset(60, 8),
+    Size = UDim2.fromOffset(130, 25),
+    BackgroundTransparency = 1,
+    Text = "UI",
+    TextColor3 = COLORS.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 19,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Header)
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(60, 31),
+    Size = UDim2.fromOffset(150, 20),
+    BackgroundTransparency = 1,
+    Text = "v1.0  |  Premium",
+    TextColor3 = COLORS.muted,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Header)
+
+local HeaderButtons = create("Frame", {
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -10, 0, 10),
+    Size = UDim2.fromOffset(105, 30),
+    BackgroundTransparency = 1,
+}, Header)
+
+create("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    HorizontalAlignment = Enum.HorizontalAlignment.Right,
+    Padding = UDim.new(0, 5),
+}, HeaderButtons)
+
+local function headerButton(label, callback)
+    local button = create("TextButton", {
+        Size = UDim2.fromOffset(30, 28),
+        BackgroundColor3 = Color3.fromRGB(35, 38, 46),
+        BorderSizePixel = 0,
+        Text = label,
+        TextColor3 = COLORS.text,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 15,
+        AutoButtonColor = false,
+    }, HeaderButtons)
+    corner(button, 6)
+    button.MouseEnter:Connect(function()
+        tween(button, { BackgroundColor3 = Color3.fromRGB(54, 59, 71) }, 0.12)
+    end)
+    button.MouseLeave:Connect(function()
+        tween(button, { BackgroundColor3 = Color3.fromRGB(35, 38, 46) }, 0.12)
+    end)
+    button.Activated:Connect(callback)
+    return button
+end
+
+-- Pestañas superiores
+local Tabs = create("Frame", {
+    Position = UDim2.fromOffset(205, 11),
+    Size = UDim2.new(1, -325, 0, 43),
+    BackgroundTransparency = 1,
+}, Header)
+
+create("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 6),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, Tabs)
+
+-- Zona principal
+local Body = create("Frame", {
+    Position = UDim2.fromOffset(0, 64),
+    Size = UDim2.new(1, 0, 1, -64),
+    BackgroundTransparency = 1,
+}, Main)
+
+local Sidebar = create("ScrollingFrame", {
+    Name = "ProfileSidebar",
+    Position = UDim2.fromOffset(0, 0),
+    Size = UDim2.new(0, 190, 1, 0),
+    BackgroundColor3 = COLORS.sidebar,
+    BorderSizePixel = 0,
+    Active = true,
+    ScrollingEnabled = true,
+    ScrollingDirection = Enum.ScrollingDirection.Y,
+    ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = COLORS.blue,
+    ScrollBarImageTransparency = 0.12,
+    CanvasSize = UDim2.new(0, 0, 0, 430),
+    AutomaticCanvasSize = Enum.AutomaticSize.None,
+    VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+}, Body)
+
+create("Frame", {
+    Position = UDim2.new(1, -1, 0, 0),
+    Size = UDim2.new(0, 1, 1, 0),
+    BackgroundColor3 = COLORS.border,
+    BorderSizePixel = 0,
+    Active = false,
+}, Sidebar)
+
+local AvatarBox = create("Frame", {
+    Position = UDim2.fromOffset(17, 16),
+    Size = UDim2.new(1, -34, 0, 205),
+    BackgroundColor3 = Color3.fromRGB(18, 20, 25),
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+}, Sidebar)
+corner(AvatarBox, 10)
+stroke(AvatarBox, COLORS.border, 1)
+
+local Avatar = create("ImageLabel", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.53),
+    Size = UDim2.fromScale(0.88, 0.88),
+    BackgroundTransparency = 1,
+    ScaleType = Enum.ScaleType.Fit,
+}, AvatarBox)
+
+task.spawn(function()
+    local ok, image = pcall(function()
+        return Players:GetUserThumbnailAsync(
+            LocalPlayer.UserId,
+            Enum.ThumbnailType.AvatarBust,
+            Enum.ThumbnailSize.Size420x420
+        )
+    end)
+    if ok then Avatar.Image = image end
+end)
+
+local OnlineDot = create("Frame", {
+    AnchorPoint = Vector2.new(1, 0),
+    Position = UDim2.new(1, -12, 0, 12),
+    Size = UDim2.fromOffset(10, 10),
+    BackgroundColor3 = COLORS.green,
+    BorderSizePixel = 0,
+}, AvatarBox)
+corner(OnlineDot, 10)
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(20, 232),
+    Size = UDim2.new(1, -40, 0, 24),
+    BackgroundTransparency = 1,
+    Text = LocalPlayer.DisplayName,
+    TextColor3 = COLORS.text,
+    Font = Enum.Font.GothamSemibold,
+    TextSize = 15,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+}, Sidebar)
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(20, 255),
+    Size = UDim2.new(1, -40, 0, 20),
+    BackgroundTransparency = 1,
+    Text = "●  En línea",
+    TextColor3 = COLORS.green,
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Sidebar)
+
+create("Frame", {
+    Position = UDim2.fromOffset(17, 286),
+    Size = UDim2.new(1, -34, 0, 1),
+    BackgroundColor3 = COLORS.border,
+    BorderSizePixel = 0,
+}, Sidebar)
+
+local Info = create("Frame", {
+    Position = UDim2.fromOffset(17, 299),
+    Size = UDim2.new(1, -34, 0, 49),
+    BackgroundColor3 = COLORS.card,
+    BorderSizePixel = 0,
+}, Sidebar)
+corner(Info, 7)
+stroke(Info, COLORS.border, 1)
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(10, 5),
+    Size = UDim2.new(0.55, 0, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "Versión",
+    TextColor3 = COLORS.muted,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Info)
+create("TextLabel", {
+    Position = UDim2.new(0.55, 0, 0, 5),
+    Size = UDim2.new(0.4, -8, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "v1.0",
+    TextColor3 = COLORS.text,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Right,
+}, Info)
+create("TextLabel", {
+    Position = UDim2.fromOffset(10, 25),
+    Size = UDim2.new(0.55, 0, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "Estado",
+    TextColor3 = COLORS.muted,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Info)
+create("TextLabel", {
+    Position = UDim2.new(0.55, 0, 0, 25),
+    Size = UDim2.new(0.4, -8, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "Lista",
+    TextColor3 = COLORS.green,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Right,
+}, Info)
+
+local DiscordButton = create("TextButton", {
+    Position = UDim2.fromOffset(17, 360),
+    Size = UDim2.new(1, -34, 0, 42),
+    BackgroundColor3 = COLORS.card,
+    BorderSizePixel = 0,
+    Text = "Discord",
+    TextColor3 = COLORS.text,
+    Font = Enum.Font.GothamSemibold,
+    TextSize = 13,
+    AutoButtonColor = false,
+}, Sidebar)
+corner(DiscordButton, 7)
+stroke(DiscordButton, COLORS.border, 1)
+DiscordButton.MouseEnter:Connect(function()
+    tween(DiscordButton, { BackgroundColor3 = Color3.fromRGB(38, 43, 55) }, 0.12)
+end)
+DiscordButton.MouseLeave:Connect(function()
+    tween(DiscordButton, { BackgroundColor3 = COLORS.card }, 0.12)
+end)
+DiscordButton.Activated:Connect(function()
+    DiscordButton:SetAttribute("Invite", "https://discord.gg/frTCyyucE")
+    DiscordButton.Text = "discord.gg/frTCyyucE"
+    if setclipboard then
+        pcall(setclipboard, "https://discord.gg/frTCyyucE")
+    end
+end)
+
+-- Panel de páginas
+local Content = create("Frame", {
+    Position = UDim2.fromOffset(190, 0),
+    Size = UDim2.new(1, -190, 1, 0),
+    BackgroundColor3 = COLORS.background,
+    BorderSizePixel = 0,
+}, Body)
+
+local PageTitle = create("TextLabel", {
+    Position = UDim2.fromOffset(28, 22),
+    Size = UDim2.new(1, -56, 0, 30),
+    BackgroundTransparency = 1,
+    Text = "Inicio",
+    TextColor3 = COLORS.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 19,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Content)
+
+local PageSubtitle = create("TextLabel", {
+    Position = UDim2.fromOffset(28, 52),
+    Size = UDim2.new(1, -56, 0, 22),
+    BackgroundTransparency = 1,
+    Text = "Bienvenido. Selecciona una pestaña para comenzar.",
+    TextColor3 = COLORS.muted,
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Content)
+
+local Cards = create("ScrollingFrame", {
+    Position = UDim2.fromOffset(20, 88),
+    Size = UDim2.new(1, -40, 1, -105),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = COLORS.blue,
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, Content)
+
+create("UIListLayout", {
+    Padding = UDim.new(0, 9),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, Cards)
+
+create("UIPadding", {
+    PaddingBottom = UDim.new(0, 8),
+}, Cards)
+
+local toggleStates = {
+    ["ESP TEXTO"] = false,
+    ["Mostrar nombres"] = false,
+    ["Mostrar distancia"] = true,
+    ["Barra de vida"] = true,
+    ["Incluir mochila"] = true,
+}
+
+local function addToggle(name, description, defaultValue)
+    local card = create("Frame", {
+        Size = UDim2.new(1, -4, 0, 68),
+        BackgroundColor3 = COLORS.card,
+        BorderSizePixel = 0,
+    }, Cards)
+    corner(card, 9)
+    stroke(card, Color3.fromRGB(39, 43, 52), 1)
+
+    create("TextLabel", {
+        Position = UDim2.fromOffset(17, 10),
+        Size = UDim2.new(1, -100, 0, 22),
+        BackgroundTransparency = 1,
+        Text = name,
+        TextColor3 = COLORS.text,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 13,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, card)
+
+    create("TextLabel", {
+        Position = UDim2.fromOffset(17, 33),
+        Size = UDim2.new(1, -105, 0, 20),
+        BackgroundTransparency = 1,
+        Text = description or "Activar o desactivar esta opción",
+        TextColor3 = COLORS.muted,
+        Font = Enum.Font.Gotham,
+        TextSize = 10,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, card)
+
+    local state = defaultValue == true
+    local switch = create("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -17, 0.5, 0),
+        Size = UDim2.fromOffset(48, 25),
+        BackgroundColor3 = state and COLORS.blue or Color3.fromRGB(54, 58, 68),
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+    }, card)
+    corner(switch, 20)
+
+    local knob = create("Frame", {
+        Position = state and UDim2.fromOffset(25, 3) or UDim2.fromOffset(3, 3),
+        Size = UDim2.fromOffset(19, 19),
+        BackgroundColor3 = Color3.fromRGB(245, 247, 251),
+        BorderSizePixel = 0,
+    }, switch)
+    corner(knob, 20)
+
+    toggleStates[name] = state
+    switch.Activated:Connect(function()
+        state = not state
+        toggleStates[name] = state
+        tween(switch, {
+            BackgroundColor3 = state and COLORS.blue or Color3.fromRGB(54, 58, 68)
+        }, 0.16)
+        tween(knob, {
+            Position = state and UDim2.fromOffset(25, 3) or UDim2.fromOffset(3, 3)
+        }, 0.16)
+    end)
+end
+
+local pageDefinitions = {
+    ESP = {
+        subtitle = "Opciones visuales de ESP TEXTO, Ferretería y Armas.",
+        options = {
+            { "ESP TEXTO", "Activar o desactivar todo el sistema visual ESP", false },
+            { "Mostrar nombres", "Mostrar el nombre del jugador encima del objeto", false },
+            { "Mostrar distancia", "Mostrar distancia en metros junto al texto", true },
+            { "Barra de vida", "Mostrar barra lateral fina proporcional a la estatura", true },
+            { "Incluir mochila", "Detectar objetos guardados en inventario/mochila", true },
+        },
+    },
+    AIMBOT = {
+        subtitle = "Panel AIMBOT: diseño de controles.",
+        options = {
+            { "Activar", "Control de muestra; no apunta ni selecciona objetivos", false },
+            { "Círculo FOV", "Preferencia visual de muestra", false },
+            { "Mostrar indicador", "Preferencia visual de muestra", false },
+        },
+    },
+    MOVEMENT = {
+        subtitle = "Panel MOVEMENT: controles de interfaz.",
+        options = {
+            { "Velocidad", "Control de muestra; no modifica el movimiento", false },
+            { "Salto", "Control de muestra; no modifica el personaje", false },
+            { "Modo móvil", "Preferencia de interfaz", false },
+        },
+    },
+    CONFIG = {
+        subtitle = "Configuración general de la interfaz.",
+        options = {
+            { "Animaciones", "Usar transiciones suaves en los controles", false },
+            { "Escala automática", "Adaptar la interfaz a la pantalla", false },
+            { "Recordar pestaña", "Preferencia local de demostración", false },
+        },
+    },
+}
+
+local function clearCards()
+    for _, child in ipairs(Cards:GetChildren()) do
+        if child:IsA("GuiObject")
+            and not child:IsA("UIListLayout")
+            and not child:IsA("UIPadding") then
+            child:Destroy()
+        end
+    end
+end
+
+local tabButtons = {}
+
+local themePresets = {
+    Midnight = {
+        background = Color3.fromRGB(13, 15, 19),
+        header = Color3.fromRGB(19, 21, 27),
+        sidebar = Color3.fromRGB(16, 18, 23),
+        card = Color3.fromRGB(25, 27, 34),
+        border = Color3.fromRGB(48, 52, 62),
+        blue = Color3.fromRGB(55, 115, 245),
+        text = Color3.fromRGB(241, 243, 248),
+        muted = Color3.fromRGB(150, 157, 171),
+    },
+    Graphite = {
+        background = Color3.fromRGB(22, 23, 25),
+        header = Color3.fromRGB(30, 31, 34),
+        sidebar = Color3.fromRGB(26, 27, 30),
+        card = Color3.fromRGB(38, 40, 44),
+        border = Color3.fromRGB(68, 71, 77),
+        blue = Color3.fromRGB(145, 153, 166),
+        text = Color3.fromRGB(245, 245, 245),
+        muted = Color3.fromRGB(170, 173, 180),
+    },
+    Ocean = {
+        background = Color3.fromRGB(10, 20, 29),
+        header = Color3.fromRGB(13, 29, 42),
+        sidebar = Color3.fromRGB(12, 25, 37),
+        card = Color3.fromRGB(19, 39, 54),
+        border = Color3.fromRGB(38, 69, 88),
+        blue = Color3.fromRGB(0, 166, 210),
+        text = Color3.fromRGB(235, 247, 252),
+        muted = Color3.fromRGB(145, 177, 190),
+    },
+    Purple = {
+        background = Color3.fromRGB(20, 15, 29),
+        header = Color3.fromRGB(29, 21, 42),
+        sidebar = Color3.fromRGB(25, 18, 36),
+        card = Color3.fromRGB(39, 29, 54),
+        border = Color3.fromRGB(75, 55, 96),
+        blue = Color3.fromRGB(150, 95, 235),
+        text = Color3.fromRGB(246, 240, 255),
+        muted = Color3.fromRGB(177, 158, 198),
+    },
+    Crimson = {
+        background = Color3.fromRGB(25, 14, 17),
+        header = Color3.fromRGB(36, 19, 23),
+        sidebar = Color3.fromRGB(31, 16, 20),
+        card = Color3.fromRGB(47, 25, 31),
+        border = Color3.fromRGB(86, 45, 54),
+        blue = Color3.fromRGB(220, 65, 88),
+        text = Color3.fromRGB(255, 241, 243),
+        muted = Color3.fromRGB(190, 151, 158),
+    },
+}
+
+local function applyTheme(themeName)
+    local palette = themePresets[themeName]
+    if not palette then return end
+
+    local oldBackground = COLORS.background
+    local oldHeader = COLORS.header
+    local oldSidebar = COLORS.sidebar
+    local oldCard = COLORS.card
+    local oldBorder = COLORS.border
+    local oldBlue = COLORS.blue
+    local oldText = COLORS.text
+    local oldMuted = COLORS.muted
+
+    for key, value in pairs(palette) do
+        COLORS[key] = value
+    end
+
+    local replacements = {
+        [oldBackground] = COLORS.background,
+        [oldHeader] = COLORS.header,
+        [oldSidebar] = COLORS.sidebar,
+        [oldCard] = COLORS.card,
+        [oldBorder] = COLORS.border,
+        [oldBlue] = COLORS.blue,
+        [oldText] = COLORS.text,
+        [oldMuted] = COLORS.muted,
+    }
+
+    for _, object in ipairs(Screen:GetDescendants()) do
+        if object:IsA("Frame") or object:IsA("TextButton") or object:IsA("ScrollingFrame") then
+            local replacement = replacements[object.BackgroundColor3]
+            if replacement then object.BackgroundColor3 = replacement end
+        end
+        if object:IsA("TextLabel") or object:IsA("TextButton") then
+            local replacement = replacements[object.TextColor3]
+            if replacement then object.TextColor3 = replacement end
+        end
+        if object:IsA("UIStroke") then
+            local replacement = replacements[object.Color]
+            if replacement then object.Color = replacement end
+        end
+    end
+    PageSubtitle.Text = "Tema activo: " .. themeName
+end
+
+local function showThemes()
+    PageTitle.Text = "THEMES"
+    PageSubtitle.Text = "Selecciona un tema para cambiar los colores."
+    clearCards()
+
+    for themeName, palette in pairs(themePresets) do
+        local button = create("TextButton", {
+            Size = UDim2.new(1, -4, 0, 52),
+            BackgroundColor3 = palette.card,
+            BorderSizePixel = 0,
+            Text = "     " .. themeName,
+            TextColor3 = palette.text,
+            Font = Enum.Font.GothamSemibold,
+            TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            AutoButtonColor = false,
+        }, Cards)
+        corner(button, 8)
+        stroke(button, palette.border, 1)
+        button.Activated:Connect(function()
+            applyTheme(themeName)
+            PageTitle.Text = "THEMES"
+        end)
+    end
+end
+
+local function openPage(page)
+    clearCards()
+
+    if page == "THEMES" then
+        showThemes()
+    else
+        local definition = pageDefinitions[page]
+        if not definition then return end
+        PageTitle.Text = page
+        PageSubtitle.Text = definition.subtitle
+
+        for _, option in ipairs(definition.options) do
+            local saved = toggleStates[option[1]]
+            if saved == nil then saved = option[3] end
+            addToggle(option[1], option[2], saved)
+        end
+    end
+
+    for name, button in pairs(tabButtons) do
+        local active = name == page
+        tween(button, {
+            BackgroundColor3 = active and Color3.fromRGB(31, 48, 79) or COLORS.card,
+        }, 0.15)
+        local outline = button:FindFirstChildOfClass("UIStroke")
+        if outline then
+            outline.Color = active and COLORS.blue or COLORS.border
+        end
+        button.TextColor3 = active and Color3.new(1, 1, 1) or COLORS.muted
+    end
+end
+
+local tabNames = { "ESP", "AIMBOT", "MOVEMENT", "CONFIG", "THEMES" }
+local tabWidths = {
+    ESP = 48,
+    AIMBOT = 66,
+    MOVEMENT = 83,
+    CONFIG = 67,
+    THEMES = 66,
+}
+
+for index, name in ipairs(tabNames) do
+    local button = create("TextButton", {
+        Name = name,
+        Size = UDim2.fromOffset(tabWidths[name], 42),
+        BackgroundColor3 = COLORS.card,
+        BorderSizePixel = 0,
+        Text = name,
+        TextColor3 = COLORS.muted,
+        Font = Enum.Font.GothamSemibold,
+        TextSize = 10,
+        AutoButtonColor = false,
+        LayoutOrder = index,
+    }, Tabs)
+    corner(button, 8)
+    stroke(button, Color3.fromRGB(39, 43, 52), 1)
+    button.Activated:Connect(function() openPage(name) end)
+    tabButtons[name] = button
+end
+
+Title.Active = true
+local dragging = false
+local dragStart
+local startPosition
+
+Title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPosition = Main.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if not dragging then return end
+    if input.UserInputType ~= Enum.UserInputType.MouseMovement
+        and input.UserInputType ~= Enum.UserInputType.Touch then
+        return
+    end
+
+    local delta = input.Position - dragStart
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    local viewport = camera.ViewportSize
+    local absSize = Main.AbsoluteSize
+    local halfW = absSize.X * 0.5
+    local halfH = absSize.Y * 0.5
+
+    local nextX = startPosition.X.Offset + delta.X
+    local nextY = startPosition.Y.Offset + delta.Y
+    local minX = halfW - viewport.X * startPosition.X.Scale
+    local maxX = viewport.X - halfW - viewport.X * startPosition.X.Scale
+    local minY = halfH - viewport.Y * startPosition.Y.Scale
+    local maxY = viewport.Y - halfH - viewport.Y * startPosition.Y.Scale
+
+    Main.Position = UDim2.new(
+        startPosition.X.Scale, math.clamp(nextX, minX, maxX),
+        startPosition.Y.Scale, math.clamp(nextY, minY, maxY)
+    )
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+local minimized = false
+local normalSize = Main.Size
+
+headerButton("—", function()
+    minimized = not minimized
+    Body.Visible = not minimized
+    tween(Main, {
+        Size = minimized and UDim2.fromOffset(normalSize.X.Offset, 64) or normalSize
+    }, 0.2)
+end)
+
+local ResizeButton = create("TextButton", {
+    Name = "WidenButton",
+    AnchorPoint = Vector2.new(1, 1),
+    Position = UDim2.new(1, -8, 1, -8),
+    Size = UDim2.fromOffset(28, 24),
+    BackgroundColor3 = Color3.fromRGB(39, 46, 61),
+    BorderSizePixel = 0,
+    Text = "↔",
+    TextColor3 = COLORS.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 15,
+    AutoButtonColor = false,
+    ZIndex = 8,
+}, Main)
+corner(ResizeButton, 6)
+stroke(ResizeButton, COLORS.border, 1)
+
+ResizeButton.Activated:Connect(function()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local viewport = camera.ViewportSize
+    local currentWidth = normalSize.X.Offset
+    local nextWidth = currentWidth + 80
+    if nextWidth > math.min(960, viewport.X - 24) then
+        nextWidth = 680
+    end
+    nextWidth = math.max(560, nextWidth)
+    normalSize = UDim2.fromOffset(nextWidth, normalSize.Y.Offset)
+    if not minimized then
+        tween(Main, { Size = normalSize }, 0.2)
+    end
+    task.defer(updateScale)
+end)
+
+headerButton("□", function()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    local viewport = camera.ViewportSize
+    local width = math.min(900, math.max(560, viewport.X - 24))
+    local height = math.min(520, math.max(360, viewport.Y - 40))
+    normalSize = UDim2.fromOffset(width, height)
+    if not minimized then
+        tween(Main, { Size = normalSize }, 0.2)
+    end
+    task.defer(updateScale)
+end)
+
+headerButton("×", function()
+    Main.Visible = false
+    Body.Visible = true
+    minimized = false
+    tween(Main, { Size = normalSize }, 0.15)
+    OpenButton.Visible = true
+end)
+
+openPage("ESP")
+Main.Visible = false
+OpenButton.Visible = true
+
+-- ==========================================
+-- RENDERIZADO VISUAL (HEALTH BAR + TEXTO ROBOTO MONO)
+-- ==========================================
+local EspOverlay = create("ScreenGui", {
+    Name = "CustomEspOverlay",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, PlayerGui)
+
+local playerEspCache = {}
+local playerVisuals = {}
+
+local function getOrCreateVisual(player)
+    if playerVisuals[player] then
+        return playerVisuals[player]
+    end
+
+    local holder = create("Frame", {
+        Name = "ESP_" .. player.Name,
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        Visible = false,
+    }, EspOverlay)
+
+    -- Barra de vida lateral fina (2px) con fondo oscuro
+    local barBg = create("Frame", {
+        Name = "BarBg",
+        BackgroundColor3 = Color3.fromRGB(10, 10, 12),
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+    }, holder)
+
+    local barFill = create("Frame", {
+        Name = "BarFill",
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.fromScale(0, 1),
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = Color3.fromRGB(35, 235, 95),
+        BorderSizePixel = 0,
+    }, barBg)
+
+    -- Texto principal debajo de la Health Bar en RobotoMono
+    local infoText = create("TextLabel", {
+        Name = "InfoText",
+        Size = UDim2.fromOffset(320, 42),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.RobotoMono,
+        TextSize = 13,
+        TextColor3 = ColoresRareza.Default,
+        TextStrokeTransparency = 0.1,
+        TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        Text = "",
+    }, holder)
+
+    local data = {
+        holder = holder,
+        barBg = barBg,
+        barFill = barFill,
+        infoText = infoText,
+    }
+    playerVisuals[player] = data
+    return data
+end
+
+local function removeVisual(player)
+    if playerVisuals[player] then
+        playerVisuals[player].holder:Destroy()
+        playerVisuals[player] = nil
+    end
+    playerEspCache[player] = nil
+end
+
+Players.PlayerRemoving:Connect(removeVisual)
+
+-- Bucle de escaneo de objetos (cada 0.18s para evitar lag)
+task.spawn(function()
+    while task.wait(0.18) do
+        if toggleStates["ESP TEXTO"] then
+            local incluirMochila = toggleStates["Incluir mochila"] == true
+            for _, player in ipairs(Players:GetPlayers()) do
+                if player ~= LocalPlayer then
+                    local char = player.Character
+                    if char and char:FindFirstChild("HumanoidRootPart") then
+                        local texto, color = obtenerEspTexto(player, char, incluirMochila)
+                        playerEspCache[player] = {
+                            texto = texto,
+                            color = color,
+                        }
+                    else
+                        playerEspCache[player] = nil
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- Bucle de renderizado en tiempo real (60 FPS)
+RunService.RenderStepped:Connect(function()
+    local activo = toggleStates["ESP TEXTO"] == true
+    local mostrarNombres = toggleStates["Mostrar nombres"] == true
+    local mostrarDistancia = toggleStates["Mostrar distancia"] == true
+    local mostrarBarra = toggleStates["Barra de vida"] == true
+
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    local myChar = LocalPlayer.Character
+    local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local refPos = myHrp and myHrp.Position or camera.CFrame.Position
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            local visual = getOrCreateVisual(player)
+            if not activo then
+                visual.holder.Visible = false
+            else
+                local char = player.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+                local head = char and char:FindFirstChild("Head")
+
+                if hrp and humanoid and humanoid.Health > 0 then
+                    local topWorld = head and (head.Position + Vector3.new(0, head.Size.Y * 0.5 + 0.35, 0))
+                        or (hrp.Position + Vector3.new(0, 2.8, 0))
+                    local botWorld = hrp.Position - Vector3.new(0, humanoid.HipHeight + (hrp.Size.Y * 0.5), 0)
+
+                    local topScreen, topVis = camera:WorldToViewportPoint(topWorld)
+                    local botScreen, botVis = camera:WorldToViewportPoint(botWorld)
+
+                    if (topVis or botVis) and topScreen.Z > 0 and botScreen.Z > 0 then
+                        visual.holder.Visible = true
+
+                        local heightPx = math.max(18, math.abs(botScreen.Y - topScreen.Y))
+                        -- Ancho proporcional a la estatura / complexión
+                        local widthOffset = math.clamp(heightPx * 0.28, 10, 48)
+                        local rightX = math.max(topScreen.X, botScreen.X) + widthOffset
+                        local topY = math.min(topScreen.Y, botScreen.Y)
+                        local bottomY = topY + heightPx
+
+                        -- Actualizar Barra de Vida (2px fina)
+                        visual.barBg.Visible = mostrarBarra
+                        if mostrarBarra then
+                            visual.barBg.Position = UDim2.fromOffset(rightX, topY)
+                            visual.barBg.Size = UDim2.fromOffset(2, heightPx)
+
+                            local ratio = math.clamp(humanoid.Health / math.max(1, humanoid.MaxHealth), 0, 1)
+                            visual.barFill.Size = UDim2.fromScale(1, ratio)
+
+                            if ratio > 0.5 then
+                                local t = (ratio - 0.5) * 2
+                                visual.barFill.BackgroundColor3 = Color3.fromRGB(
+                                    math.floor(255 * (1 - t) + 35 * t),
+                                    235,
+                                    math.floor(30 * (1 - t) + 95 * t)
+                                )
+                            else
+                                local t = ratio * 2
+                                visual.barFill.BackgroundColor3 = Color3.fromRGB(
+                                    255,
+                                    math.floor(220 * t + 25 * (1 - t)),
+                                    25
+                                )
+                            end
+                        end
+
+                        -- Construir texto en RobotoMono justo debajo de la barra
+                        local cache = playerEspCache[player] or {
+                            texto = "Sin arma",
+                            color = ColoresRareza.Default,
+                        }
+
+                        local dist = math.floor((hrp.Position - refPos).Magnitude)
+                        local lineaPrincipal = cache.texto
+                        if mostrarDistancia then
+                            lineaPrincipal = lineaPrincipal .. " [" .. tostring(dist) .. "m]"
+                        end
+
+                        if mostrarNombres then
+                            visual.infoText.Text = player.DisplayName .. "\n" .. lineaPrincipal
+                        else
+                            visual.infoText.Text = lineaPrincipal
+                        end
+
+                        visual.infoText.TextColor3 = cache.color
+                        visual.infoText.Position = UDim2.fromOffset(rightX, bottomY + 3)
+                    else
+                        visual.holder.Visible = false
+                    end
+                else
+                    visual.holder.Visible = false
+                end
+            end
+        end
+    end
+end)
